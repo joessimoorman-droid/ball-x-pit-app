@@ -17,6 +17,9 @@ Open `index.html` in a browser. No build step, no dependencies, works offline an
   plus a tally of every base ball you need and how many copies.
 - **Alternative recipes** — where a result can be made more than one way, the card shows the path
   that runs through your selected ball and lists the others underneath.
+- **Ingredient marker** — an evolution that is itself an ingredient in a deeper recipe carries a
+  `↗` in its header and a **Feeds into** row of buttons. Clicking one jumps to that recipe's card,
+  opens its full build and highlights it briefly.
 - **Search** — matches evolution names and ingredient names.
 
 Levels are derived from the recipe data, not hardcoded. If a future patch adds a recipe whose

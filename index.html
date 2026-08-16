@@ -354,6 +354,52 @@ a { color: var(--accent); }
   padding: 4px 5px;
 }
 
+.feeds-mark {
+  color: var(--accent);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: help;
+}
+
+.feeds {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.feeds .label {
+  font: 700 .67rem/1 var(--sans);
+  letter-spacing: .11em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin-right: 1px;
+}
+.goto {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 4px 11px 4px 9px;
+  font: 600 .78rem/1.35 var(--sans);
+  cursor: pointer;
+  transition: border-color .13s, color .13s;
+}
+@media (prefers-reduced-motion: reduce) { .goto { transition: none; } }
+.goto:hover { border-color: var(--accent); color: var(--accent); }
+.goto .arr { color: var(--accent); font-size: .92em; }
+
+.card.flash { animation: flash 1.5s ease-out; }
+@keyframes flash {
+  0%, 22% { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow); }
+  100%    { border-color: var(--line);   box-shadow: 0 0 0 0 transparent,          var(--shadow); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card.flash { animation: none; border-color: var(--accent); }
+}
+
 .metarow {
   display: flex;
   align-items: center;
@@ -714,6 +760,16 @@ for (const r of RECIPES) {
 const BASES = BALLS.filter(b => b.kind === 'base');
 const EVOS  = BALLS.filter(b => b.kind === 'evo');
 
+/* evolved balls that are themselves an ingredient: id -> [results it feeds] */
+const feedsInto = new Map();
+for (const r of RECIPES) {
+  for (const i of new Set(r.inputs)) {
+    if (byId.get(i) && byId.get(i).kind === 'base') continue;
+    if (!feedsInto.has(i)) feedsInto.set(i, []);
+    if (!feedsInto.get(i).includes(r.result)) feedsInto.get(i).push(r.result);
+  }
+}
+
 /* tier: 0 for a base ball, otherwise 1 + the shallowest recipe's deepest input */
 const tierMemo = new Map();
 function tier(id, seen = new Set()) {
@@ -870,11 +926,14 @@ function cardHTML(evo) {
     <li><span>${r.inputs.map(i => esc(nameOf(i))).join('<span class="op">+</span>')}
       <span class="op">=</span><b>${esc(nameOf(r.result))}</b></span></li>`).join('');
 
+  const feeds = feedsInto.get(evo.id) || [];
+
   return `
-  <article class="card">
+  <article class="card" id="card-${evo.id}">
     <header>
       <span class="dot lg" style="--dot:${colorOf(evo.id)}"></span>
       <h4>${esc(evo.name)}</h4>
+      ${feeds.length ? `<span class="feeds-mark" title="Ingredient in ${feeds.length} further evolution${feeds.length === 1 ? '' : 's'}">↗</span>` : ''}
       ${unconfirmed ? '<span class="flag">unconfirmed</span>' : ''}
     </header>
     ${evo.effect
@@ -884,6 +943,12 @@ function cardHTML(evo) {
     ${alts.length ? `<p class="alts">Also: ${alts.map(r =>
         `<code>${r.inputs.map(nameOf).map(esc).join(' + ')}</code>${r.unconfirmed ? ' (unconfirmed)' : ''}`
       ).join(', ')}</p>` : ''}
+    ${feeds.length ? `
+      <div class="feeds">
+        <span class="label">Feeds into</span>
+        ${feeds.map(f => `<button class="goto" type="button" data-goto="${f}"
+          title="Jump to the full build for ${esc(nameOf(f))}"><span class="arr">↗</span>${esc(nameOf(f))}</button>`).join('')}
+      </div>` : ''}
     ${t > 1 ? `
       <div class="metarow">
         <span class="meta">${p.steps.length} fusions · ${p.total} base balls</span>
@@ -905,9 +970,7 @@ function cardHTML(evo) {
   </article>`;
 }
 
-function render() {
-  renderPicker();
-
+function currentList() {
   let list = EVOS;
   if (selected) list = list.filter(e => roots(e.id).has(selected));
   if (query) {
@@ -916,6 +979,12 @@ function render() {
       e.name.toLowerCase().includes(q) ||
       (recipesFor.get(e.id) || []).some(r => r.inputs.some(i => nameOf(i).toLowerCase().includes(q))));
   }
+  return list;
+}
+
+function render() {
+  renderPicker();
+  const list = currentList();
 
   const heading = selected
     ? `<h2><span class="dot lg" style="--dot:${colorOf(selected)}"></span>${esc(nameOf(selected))}</h2>
@@ -951,7 +1020,24 @@ function render() {
 
 /* ------------------------------ events ------------------------------ */
 
+/* jump to another evolution's card, open its full build and flag it briefly */
+function jumpTo(id) {
+  open.add(id);
+  if (!currentList().some(e => e.id === id)) { query = ''; els.q.value = ''; }
+  render();
+
+  const el = document.getElementById('card-' + id);
+  if (!el) return;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' });
+  el.classList.add('flash');
+  setTimeout(() => el.classList.remove('flash'), 1500);
+}
+
 document.addEventListener('click', e => {
+  const goto = e.target.closest('[data-goto]');
+  if (goto) { jumpTo(goto.dataset.goto); return; }
+
   const pick = e.target.closest('[data-ball]');
   if (pick) {
     const id = pick.dataset.ball;
