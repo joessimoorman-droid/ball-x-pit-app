@@ -1,0 +1,984 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ball x Pit Evolution Planner</title>
+<style>
+/* ------------------------------------------------------------------ *
+ *  Tokens. Light palette lives on bare :root; dark redefines tokens
+ *  only, guarded so an explicit light choice always wins.
+ * ------------------------------------------------------------------ */
+:root {
+  --ground:    #F6F3F7;
+  --surface:   #FFFFFF;
+  --surface-2: #EEE9F1;
+  --line:      #DCD3E2;
+  --line-soft: #E8E1EC;
+  --ink:       #241D2B;
+  --ink-2:     #665A71;
+  --ink-3:     #90859B;
+  --accent:    #A2661F;
+  --accent-2:  #7C4E17;
+  --accent-soft: rgba(162, 102, 31, .10);
+  --ring:      rgba(162, 102, 31, .45);
+  --shadow:    0 1px 2px rgba(36,29,43,.05), 0 10px 28px rgba(36,29,43,.07);
+  --dot-ring:  rgba(36,29,43,.22);
+
+  --step:      1.5rem;
+  --radius:    12px;
+
+  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground:    #17131C;
+    --surface:   #211B28;
+    --surface-2: #2A2233;
+    --line:      #3A3043;
+    --line-soft: #2F2739;
+    --ink:       #EDE6F2;
+    --ink-2:     #A497B0;
+    --ink-3:     #7A6C86;
+    --accent:    #E0A44C;
+    --accent-2:  #F0C283;
+    --accent-soft: rgba(224,164,76,.13);
+    --ring:      rgba(224,164,76,.55);
+    --shadow:    0 1px 2px rgba(0,0,0,.45), 0 10px 28px rgba(0,0,0,.32);
+    --dot-ring:  rgba(237,230,242,.28);
+  }
+}
+:root[data-theme="dark"] {
+  --ground:    #17131C;
+  --surface:   #211B28;
+  --surface-2: #2A2233;
+  --line:      #3A3043;
+  --line-soft: #2F2739;
+  --ink:       #EDE6F2;
+  --ink-2:     #A497B0;
+  --ink-3:     #7A6C86;
+  --accent:    #E0A44C;
+  --accent-2:  #F0C283;
+  --accent-soft: rgba(224,164,76,.13);
+  --ring:      rgba(224,164,76,.55);
+  --shadow:    0 1px 2px rgba(0,0,0,.45), 0 10px 28px rgba(0,0,0,.32);
+  --dot-ring:  rgba(237,230,242,.28);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+a { color: var(--accent); }
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.wrap {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 20px 72px;
+}
+
+/* ------------------------------ masthead ------------------------------ */
+
+.masthead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px 24px;
+  padding: 36px 0 20px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 24px;
+}
+.masthead h1 {
+  margin: 0;
+  font-size: clamp(1.7rem, 1.2rem + 1.8vw, 2.5rem);
+  font-weight: 800;
+  letter-spacing: -.033em;
+  line-height: 1.05;
+  text-wrap: balance;
+}
+.masthead h1 .x {
+  color: var(--accent);
+  font-family: var(--mono);
+  font-weight: 700;
+  font-size: .78em;
+  padding: 0 .06em;
+  vertical-align: .04em;
+}
+.masthead p {
+  margin: 0;
+  color: var(--ink-2);
+  max-width: 46ch;
+  font-size: .94rem;
+}
+.masthead .grow { flex: 1 1 200px; }
+
+.theme-toggle {
+  flex: 0 0 auto;
+  font: 600 .75rem/1 var(--sans);
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 9px 15px;
+  cursor: pointer;
+}
+.theme-toggle:hover { color: var(--ink); border-color: var(--ink-3); }
+
+/* ------------------------------ notice ------------------------------ */
+
+.notice {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  background: var(--accent-soft);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 12px 16px;
+  margin-bottom: 26px;
+  font-size: .88rem;
+  color: var(--ink-2);
+}
+.notice b { color: var(--ink); font-weight: 650; }
+
+/* ------------------------------ layout ------------------------------ */
+
+.cols {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 30px;
+  align-items: start;
+}
+@media (min-width: 940px) {
+  .cols { grid-template-columns: 274px 1fr; gap: 38px; }
+  .rail { position: sticky; top: 20px; }
+}
+
+.rail { display: flex; flex-direction: column; gap: 16px; }
+
+.eyebrow {
+  font: 700 .69rem/1 var(--sans);
+  letter-spacing: .13em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+/* ------------------------------ ball picker ------------------------------ */
+
+.picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 7px;
+}
+.ball-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font: 500 .855rem/1.2 var(--sans);
+  cursor: pointer;
+  transition: border-color .13s, background .13s, transform .13s;
+}
+@media (prefers-reduced-motion: reduce) { .ball-btn { transition: none; } }
+.ball-btn:hover { border-color: var(--ink-3); }
+.ball-btn[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 650;
+}
+.ball-btn .n { flex: 1 1 auto; min-width: 0; }
+.ball-btn .c {
+  font: 600 .7rem/1 var(--mono);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.ball-btn[aria-pressed="true"] .c { color: var(--accent); }
+
+.dot {
+  flex: 0 0 auto;
+  width: 13px; height: 13px;
+  border-radius: 50%;
+  background: var(--dot, var(--ink-3));
+  box-shadow: inset 0 0 0 1px var(--dot-ring);
+}
+.dot.lg { width: 17px; height: 17px; }
+
+.rail-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.linkish {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: 500 .82rem/1 var(--sans);
+  color: var(--accent);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.search {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font: 400 .9rem/1.3 var(--sans);
+}
+.search::placeholder { color: var(--ink-3); }
+
+/* ------------------------------ results ------------------------------ */
+
+.result-head { margin-bottom: 22px; }
+.result-head h2 {
+  margin: 0 0 4px;
+  font-size: 1.32rem;
+  font-weight: 750;
+  letter-spacing: -.02em;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.result-head p { margin: 0; color: var(--ink-2); font-size: .9rem; }
+
+.tier { margin-bottom: 34px; }
+.tier-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  padding-bottom: 8px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.tier-num {
+  font: 700 .72rem/1 var(--mono);
+  letter-spacing: .06em;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 5px;
+  padding: 5px 7px;
+}
+.tier-head h3 {
+  margin: 0;
+  font-size: .95rem;
+  font-weight: 650;
+  letter-spacing: -.01em;
+}
+.tier-head .sub { color: var(--ink-3); font-size: .82rem; margin-left: auto; }
+@media (max-width: 620px) {
+  .tier-head .sub { margin-left: 0; flex-basis: 100%; }
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(288px, 1fr));
+  gap: 12px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 14px 15px 13px;
+  box-shadow: var(--shadow);
+}
+.card > header {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.card h4 {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 700;
+  letter-spacing: -.015em;
+  flex: 1 1 auto;
+}
+.card .effect {
+  margin: 0;
+  font-size: .855rem;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.card .effect.none { color: var(--ink-3); font-style: italic; }
+
+.formula {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  font: 500 .84rem/1.6 var(--mono);
+  background: var(--surface-2);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.formula .op { color: var(--accent); padding: 0 .35em; font-weight: 700; }
+.formula .hit { color: var(--ink); font-weight: 700; box-shadow: 0 1.5px 0 var(--accent); }
+.formula .dim { color: var(--ink-2); }
+
+.alts { margin: 0; font-size: .79rem; color: var(--ink-3); }
+.alts code { font-family: var(--mono); font-size: .95em; }
+
+.flag {
+  font: 600 .64rem/1 var(--sans);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 4px 5px;
+}
+
+.metarow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 1px;
+}
+.meta {
+  font: 600 .74rem/1 var(--mono);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  margin-right: auto;
+}
+.disclose {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: 600 .78rem/1 var(--sans);
+  color: var(--accent);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.disclose .caret { transition: transform .15s; display: inline-block; }
+@media (prefers-reduced-motion: reduce) { .disclose .caret { transition: none; } }
+.disclose[aria-expanded="true"] .caret { transform: rotate(90deg); }
+
+.detail {
+  border-top: 1px dashed var(--line);
+  padding-top: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.detail .eyebrow { margin-bottom: 6px; }
+
+.steps { margin: 0; padding: 0; list-style: none; counter-reset: s; display: flex; flex-direction: column; gap: 5px; }
+.steps li {
+  counter-increment: s;
+  display: flex;
+  gap: 8px;
+  font: 500 .8rem/1.45 var(--mono);
+}
+.steps li::before {
+  content: counter(s);
+  flex: 0 0 auto;
+  width: 17px; height: 17px;
+  margin-top: 2px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--ink-3);
+  font: 700 .64rem/17px var(--sans);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.steps .op { color: var(--accent); padding: 0 .3em; font-weight: 700; }
+
+.tally { display: flex; flex-wrap: wrap; gap: 6px; }
+.tally .item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 4px 10px 4px 7px;
+  font-size: .8rem;
+}
+.tally .item.own { border-color: var(--accent); background: var(--accent-soft); }
+.tally .qty {
+  font: 700 .78rem/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+.tally .item.own .qty { color: var(--accent); }
+
+.empty {
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+  padding: 34px 20px;
+  text-align: center;
+  color: var(--ink-2);
+  font-size: .92rem;
+}
+
+/* ------------------------------ footer ------------------------------ */
+
+.foot {
+  margin-top: 52px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+  font-size: .82rem;
+  color: var(--ink-3);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.foot p { margin: 0; max-width: 78ch; }
+.foot ul { margin: 0; padding-left: 1.1em; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="masthead">
+    <div class="grow">
+      <h1>Ball <span class="x">×</span> Pit Evolution Planner</h1>
+    </div>
+    <p>Pick a base ball. See everything it can become, and exactly what each path costs.</p>
+    <button class="theme-toggle" id="theme" type="button">Theme</button>
+  </header>
+
+  <div class="notice">
+    <div><b>Every ingredient must be at level 3</b> before it can be fused, and you need a Fusion drop.
+    A second-level result therefore means levelling several balls to 3 in the same run.</div>
+  </div>
+
+  <div class="cols">
+    <aside class="rail">
+      <div>
+        <div class="eyebrow" style="margin-bottom:9px">Base balls</div>
+        <div class="picker" id="picker"></div>
+      </div>
+      <div class="rail-actions">
+        <button class="linkish" id="clear" type="button">Show everything</button>
+      </div>
+      <div>
+        <label class="eyebrow" for="q" style="display:block;margin-bottom:7px">Find an evolution</label>
+        <input class="search" id="q" type="search" placeholder="Nosferatu, Bomb, Blizzard…" autocomplete="off">
+      </div>
+    </aside>
+
+    <main id="results"></main>
+  </div>
+
+  <footer class="foot">
+    <p><b>About the data.</b> Ball x Pit's recipes are community-documented and shift between patches, so treat
+    this as a planning aid rather than gospel — verify anything surprising in the in-game encyclopedia.
+    Recipes marked <span class="flag">unconfirmed</span> are ones where sources disagreed. The dataset is a plain
+    array at the top of this page's script, so it is easy to correct or extend.</p>
+    <p><b>On levels.</b> The deepest chain recorded here is Nosferatu — four fusions and six base balls —
+    but its three ingredients are all first-level evolutions, which makes it second-level by depth rather
+    than third. Nothing in the current data goes three deep. Levels are computed from the recipes, so adding
+    a genuinely third-level recipe makes the page grow that section on its own.</p>
+    <p>Compiled from community guides including the Ball x Pit wikis, Steam Community evolution charts,
+    Dexerto, TheGamer, ScreenRant, Pro Game Guides and Stevivor.</p>
+  </footer>
+
+</div>
+
+<script>
+/* ==================================================================== *
+ *  DATA — edit here.
+ *
+ *  BALLS:   { id, name, kind: 'base' | 'evo', color?, effect?, note? }
+ *           `color` is only needed on base balls; evolved balls inherit
+ *           a blend of their ingredients' colors.
+ *  RECIPES: { result, inputs: [ids], unconfirmed?: true }
+ *           Two recipes with the same `result` are alternative paths.
+ * ==================================================================== */
+
+const BALLS = [
+  // ---- base balls -------------------------------------------------
+  { id:'burn',        name:'Burn',         kind:'base', color:'#FF6B3D' },
+  { id:'freeze',      name:'Freeze',       kind:'base', color:'#57C8F5' },
+  { id:'lightning',   name:'Lightning',    kind:'base', color:'#FFD84D' },
+  { id:'poison',      name:'Poison',       kind:'base', color:'#7FD44B' },
+  { id:'iron',        name:'Iron',         kind:'base', color:'#A8B0BD' },
+  { id:'cell',        name:'Cell',         kind:'base', color:'#6FE0A8' },
+  { id:'charm',       name:'Charm',        kind:'base', color:'#FF7FC4' },
+  { id:'laser_h',     name:'Laser (H)',    kind:'base', color:'#FF4D6D', note:'Horizontal laser' },
+  { id:'laser_v',     name:'Laser (V)',    kind:'base', color:'#FF8A4D', note:'Vertical laser' },
+  { id:'brood',       name:'Brood Mother', kind:'base', color:'#B98B4E' },
+  { id:'dark',        name:'Dark',         kind:'base', color:'#8B6BD6' },
+  { id:'light',       name:'Light',        kind:'base', color:'#F5DE8A' },
+  { id:'earthquake',  name:'Earthquake',   kind:'base', color:'#C99A5B' },
+  { id:'egg_sac',     name:'Egg Sac',      kind:'base', color:'#E8D6AE',
+    effect:'When hitting an enemy, explodes into 2–4 baby balls.' },
+  { id:'ghost',       name:'Ghost',        kind:'base', color:'#B9C7E8' },
+  { id:'wind',        name:'Wind',         kind:'base', color:'#9FE8DC' },
+  { id:'vampire',     name:'Vampire',      kind:'base', color:'#D6335A' },
+  { id:'bleed',       name:'Bleed',        kind:'base', color:'#E04B4B', note:'Listed as “Spike” in some guides' },
+  { id:'time',        name:'Time',         kind:'base', color:'#7FA8FF' },
+
+  // ---- tier 1 evolutions -----------------------------------------
+  { id:'bomb', name:'Bomb',
+    effect:'Explodes when hitting an enemy, dealing 150–300 damage to nearby enemies.' },
+  { id:'sun', name:'Sun' },
+  { id:'magma', name:'Magma',
+    effect:'Emits lava blobs over time; enemies who walk into them take 15–30 damage and gain 1 burn stack.' },
+  { id:'frozen_flame', name:'Frozen Flame',
+    effect:'Adds 1 stack of frostburn on hit, lasting 20 seconds.' },
+  { id:'inferno', name:'Inferno',
+    effect:'Fire tornado that leaves persistent burn.' },
+  { id:'berserk', name:'Berserk',
+    effect:'15% chance to inflict Berserk for 6s; berserk enemies deal 15–24 damage per second to adjacent enemies.' },
+  { id:'lightning_rod', name:'Lightning Rod',
+    effect:'On hit, implants a rod that periodically zaps nearby enemies.' },
+  { id:'blizzard', name:'Blizzard',
+    effect:'Freezes every enemy within a 2-tile radius for 0.8s on contact and deals 1–50 damage.' },
+  { id:'storm', name:'Storm',
+    effect:'Chain lightning with an area effect.' },
+  { id:'flash', name:'Flash',
+    effect:'Blinds an enemy for 2s and deals 1–3 damage to every on-screen enemy.' },
+  { id:'glacier', name:'Glacier',
+    effect:'Spawns freezing ice spikes that deal area damage and create choke points.' },
+  { id:'wraith', name:'Wraith',
+    effect:'Briefly freezes anything it passes through.' },
+  { id:'freeze_ray', name:'Freeze Ray',
+    effect:'Emits a piercing ray on hit that can freeze.' },
+  { id:'timestop', name:'Timestop' },
+  { id:'swamp', name:'Swamp',
+    effect:'Creates tar patches that slow enemies by 40% and deal poison damage over time.' },
+  { id:'virus', name:'Virus',
+    effect:'Applies disease stacks that spread between nearby enemies.' },
+  { id:'radiation_beam', name:'Radiation Beam',
+    effect:'Emits a beam on hit and applies a stacking radiation debuff.' },
+  { id:'noxious', name:'Noxious' },
+  { id:'overgrowth', name:'Overgrowth',
+    effect:'Inflicts 1 Overgrowth stack on hit; at 3 stacks deals 150–200 damage to all enemies in a 3×3 tile radius.' },
+  { id:'maggot', name:'Maggot',
+    effect:'Inflicts Maggots when hitting enemies.' },
+  { id:'volup_egg_sac', name:'Voluptuous Egg Sac' },
+  { id:'phantom', name:'Phantom',
+    effect:'On-hit curse that pops after five hits from any ball.' },
+  { id:'assassin', name:'Assassin',
+    effect:'Pierces from the front; deals 30% more damage when hitting enemies from behind.' },
+  { id:'soul_sucker', name:'Soul Sucker',
+    effect:'Passes through enemies, with a chance to lifesteal and lower enemy attack.' },
+  { id:'shotgun', name:'Shotgun' },
+  { id:'hemorrhage', name:'Hemorrhage',
+    effect:'Stacks bleed; once bleed is high, consumes every stack to deal a percentage of the target’s current HP.' },
+  { id:'holy_laser', name:'Holy Laser',
+    effect:'On enemy hit, damages every enemy in the same row and column.' },
+  { id:'laser_beam', name:'Laser Beam',
+    effect:'Fires a laser beam for 30–42 damage and inflicts Blind for 8 seconds.' },
+  { id:'flicker', name:'Flicker',
+    effect:'Deals 1–7 damage to every on-screen enemy each 1.4 seconds.' },
+  { id:'warp', name:'Warp' },
+  { id:'incubus', name:'Incubus',
+    effect:'On-hit chance to charm; charmed enemies curse nearby targets.' },
+  { id:'succubus', name:'Succubus',
+    effect:'On-hit chance to charm, and heals you when hitting charmed enemies.' },
+  { id:'leech', name:'Leech' },
+  { id:'sacrifice', name:'Sacrifice' },
+  { id:'vampire_lord', name:'Vampire Lord' },
+  { id:'spider_queen', name:'Spider Queen',
+    effect:'25% chance to birth an Egg Sac each time it hits an enemy.' },
+  { id:'mosquito_king', name:'Mosquito King',
+    effect:'Spawns a mosquito on each hit; mosquitoes attack a random enemy for 80–120 damage each.' },
+  { id:'mosquito_swarm', name:'Mosquito Swarm' },
+  { id:'sandstorm', name:'Sandstorm',
+    effect:'Piercing ball with a storm aura that damages and blinds enemies.' },
+  { id:'erosion', name:'Erosion',
+    effect:'Passes through enemies and deals a percentage of their current HP as damage.' },
+
+  // ---- tier 2 evolutions -----------------------------------------
+  { id:'nuclear_bomb', name:'Nuclear Bomb',
+    effect:'Achievement evolution. Massive explosive damage with lingering radiation.' },
+  { id:'time_bomb', name:'Time Bomb' },
+  { id:'black_hole', name:'Black Hole',
+    effect:'Achievement evolution. Creates a gravitational pull that sucks in every enemy and deals massive damage.' },
+  { id:'corrosion', name:'Corrosion' },
+  { id:'decay', name:'Decay' },
+  { id:'satan', name:'Satan',
+    effect:'Achievement evolution. Very high on-hit damage plus a screen-wide berserk debuff.' },
+
+  // ---- tier 3 evolution ------------------------------------------
+  { id:'nosferatu', name:'Nosferatu',
+    effect:'Achievement evolution, and the only three-ball fusion in the game. Combines life drain, summoning and heavy damage.' },
+];
+
+const RECIPES = [
+  // burn
+  { result:'bomb',           inputs:['burn','iron'] },
+  { result:'sun',            inputs:['burn','light'] },
+  { result:'magma',          inputs:['burn','earthquake'] },
+  { result:'frozen_flame',   inputs:['burn','freeze'] },
+  { result:'inferno',        inputs:['burn','wind'] },
+  { result:'berserk',        inputs:['burn','charm'] },
+  { result:'berserk',        inputs:['charm','bleed'] },
+  // lightning
+  { result:'lightning_rod',  inputs:['lightning','iron'] },
+  { result:'blizzard',       inputs:['lightning','freeze'] },
+  { result:'blizzard',       inputs:['freeze','wind'] },
+  { result:'blizzard',       inputs:['freeze','cell'], unconfirmed:true },
+  { result:'storm',          inputs:['lightning','wind'] },
+  { result:'flash',          inputs:['lightning','light'] },
+  // freeze
+  { result:'glacier',        inputs:['freeze','earthquake'] },
+  { result:'wraith',         inputs:['freeze','ghost'] },
+  { result:'freeze_ray',     inputs:['freeze','laser_h'] },
+  { result:'timestop',       inputs:['freeze','time'] },
+  // poison / cell
+  { result:'swamp',          inputs:['poison','earthquake'] },
+  { result:'virus',          inputs:['poison','bleed'] },
+  { result:'virus',          inputs:['poison','cell'] },
+  { result:'virus',          inputs:['poison','ghost'] },
+  { result:'radiation_beam', inputs:['poison','laser_h'] },
+  { result:'radiation_beam', inputs:['cell','laser_h'] },
+  { result:'noxious',        inputs:['poison','wind'] },
+  { result:'overgrowth',     inputs:['cell','earthquake'] },
+  { result:'maggot',         inputs:['cell','brood'] },
+  { result:'volup_egg_sac',  inputs:['cell','egg_sac'] },
+  // ghost / iron / dark
+  { result:'phantom',        inputs:['ghost','dark'] },
+  { result:'assassin',       inputs:['ghost','iron'] },
+  { result:'assassin',       inputs:['iron','dark'] },
+  { result:'soul_sucker',    inputs:['ghost','vampire'] },
+  { result:'shotgun',        inputs:['iron','egg_sac'] },
+  { result:'hemorrhage',     inputs:['iron','bleed'] },
+  // laser / light
+  { result:'holy_laser',     inputs:['laser_h','laser_v'] },
+  { result:'laser_beam',     inputs:['laser_h','light'] },
+  { result:'flicker',        inputs:['light','dark'] },
+  { result:'warp',           inputs:['light','time'] },
+  // charm / bleed / vampire / brood
+  { result:'incubus',        inputs:['charm','dark'] },
+  { result:'succubus',       inputs:['charm','vampire'] },
+  { result:'leech',          inputs:['brood','bleed'] },
+  { result:'sacrifice',      inputs:['bleed','dark'] },
+  { result:'vampire_lord',   inputs:['vampire','bleed'] },
+  { result:'vampire_lord',   inputs:['vampire','dark'] },
+  { result:'spider_queen',   inputs:['brood','egg_sac'] },
+  { result:'mosquito_king',  inputs:['brood','vampire'] },
+  { result:'mosquito_swarm', inputs:['vampire','egg_sac'] },
+  // earth / wind / time
+  { result:'sandstorm',      inputs:['earthquake','wind'] },
+  { result:'erosion',        inputs:['wind','time'] },
+
+  // tier 2 — one ingredient is itself an evolution
+  { result:'nuclear_bomb',   inputs:['bomb','poison'] },
+  { result:'time_bomb',      inputs:['bomb','time'] },
+  { result:'black_hole',     inputs:['sun','dark'] },
+  { result:'corrosion',      inputs:['erosion','poison'] },
+  { result:'decay',          inputs:['erosion','cell'] },
+  { result:'satan',          inputs:['incubus','succubus'] },
+
+  // tier 3 — three evolutions
+  { result:'nosferatu',      inputs:['vampire_lord','mosquito_king','spider_queen'] },
+];
+
+/* ==================================================================== *
+ *  MODEL
+ * ==================================================================== */
+
+const byId = new Map(BALLS.map(b => [b.id, b]));
+for (const b of BALLS) if (!b.kind) b.kind = 'evo';
+
+const recipesFor = new Map();
+for (const r of RECIPES) {
+  if (!byId.has(r.result)) console.warn('unknown result', r.result);
+  for (const i of r.inputs) if (!byId.has(i)) console.warn('unknown input', i);
+  if (!recipesFor.has(r.result)) recipesFor.set(r.result, []);
+  recipesFor.get(r.result).push(r);
+}
+
+const BASES = BALLS.filter(b => b.kind === 'base');
+const EVOS  = BALLS.filter(b => b.kind === 'evo');
+
+/* tier: 0 for a base ball, otherwise 1 + the shallowest recipe's deepest input */
+const tierMemo = new Map();
+function tier(id, seen = new Set()) {
+  if (tierMemo.has(id)) return tierMemo.get(id);
+  if (byId.get(id).kind === 'base') return 0;
+  if (seen.has(id)) return Infinity;
+  seen.add(id);
+  let best = Infinity;
+  for (const r of recipesFor.get(id) || []) {
+    let deepest = 0;
+    for (const i of r.inputs) deepest = Math.max(deepest, tier(i, seen));
+    best = Math.min(best, deepest + 1);
+  }
+  seen.delete(id);
+  if (isFinite(best)) tierMemo.set(id, best);
+  return best;
+}
+
+/* every base ball that can appear anywhere in a ball's recipe tree */
+const rootsMemo = new Map();
+function roots(id, seen = new Set()) {
+  if (rootsMemo.has(id)) return rootsMemo.get(id);
+  const b = byId.get(id);
+  if (b.kind === 'base') return new Set([id]);
+  if (seen.has(id)) return new Set();
+  seen.add(id);
+  const out = new Set();
+  for (const r of recipesFor.get(id) || [])
+    for (const i of r.inputs)
+      for (const x of roots(i, seen)) out.add(x);
+  seen.delete(id);
+  rootsMemo.set(id, out);
+  return out;
+}
+
+/* Cheapest build for `id`, preferring paths that pass through `must`.
+   Returns { counts, steps, total, recipe }. */
+function plan(id, must) {
+  const b = byId.get(id);
+  if (b.kind === 'base') return { counts: { [id]: 1 }, steps: [], total: 1, recipe: null };
+
+  let candidates = recipesFor.get(id) || [];
+  if (must) {
+    const viable = candidates.filter(r => r.inputs.some(i => i === must || roots(i).has(must)));
+    if (viable.length) candidates = viable;
+  }
+
+  let best = null;
+  for (const r of candidates) {
+    const counts = {};
+    const steps = [];
+    for (const i of r.inputs) {
+      const pass = must && (i === must || roots(i).has(must)) ? must : null;
+      const sub = plan(i, pass);
+      for (const k in sub.counts) counts[k] = (counts[k] || 0) + sub.counts[k];
+      steps.push(...sub.steps);
+    }
+    steps.push(r);
+    const total = Object.values(counts).reduce((a, c) => a + c, 0);
+    if (!best || total < best.total) best = { counts, steps, total, recipe: r };
+  }
+  return best || { counts: {}, steps: [], total: 0, recipe: null };
+}
+
+/* evolved balls take the blended color of their cheapest recipe's inputs */
+const colorMemo = new Map();
+function colorOf(id) {
+  if (colorMemo.has(id)) return colorMemo.get(id);
+  const b = byId.get(id);
+  let hex;
+  if (b.kind === 'base') {
+    hex = b.color || '#8B8296';
+  } else {
+    colorMemo.set(id, '#8B8296'); // guard against cycles
+    const r = (recipesFor.get(id) || [])[0];
+    hex = r ? blend(r.inputs.map(colorOf)) : '#8B8296';
+  }
+  colorMemo.set(id, hex);
+  return hex;
+}
+function blend(hexes) {
+  let r = 0, g = 0, b = 0;
+  for (const h of hexes) {
+    r += parseInt(h.slice(1, 3), 16);
+    g += parseInt(h.slice(3, 5), 16);
+    b += parseInt(h.slice(5, 7), 16);
+  }
+  const n = hexes.length;
+  const to = v => Math.round(v / n).toString(16).padStart(2, '0');
+  return '#' + to(r) + to(g) + to(b);
+}
+
+/* ==================================================================== *
+ *  VIEW
+ * ==================================================================== */
+
+const TIER_COPY = t => ({
+  1: { name: 'First-level evolutions',  sub: 'Base balls only, each at level 3.' },
+  2: { name: 'Second-level evolutions', sub: 'At least one ingredient is itself an evolution.' },
+  3: { name: 'Third-level evolutions',  sub: 'Ingredients are themselves second-level evolutions.' },
+}[t] || { name: `Level ${t} evolutions`, sub: `${t} evolutions deep.` });
+
+const els = {
+  picker:  document.getElementById('picker'),
+  results: document.getElementById('results'),
+  clear:   document.getElementById('clear'),
+  q:       document.getElementById('q'),
+  theme:   document.getElementById('theme'),
+};
+
+let selected = null;
+let query = '';
+const open = new Set();
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+const nameOf = id => byId.get(id).name;
+
+function evolutionCount(baseId) {
+  return EVOS.filter(e => roots(e.id).has(baseId)).length;
+}
+
+function renderPicker() {
+  els.picker.innerHTML = BASES.map(b => `
+    <button class="ball-btn" type="button" data-ball="${b.id}"
+            aria-pressed="${selected === b.id}"
+            style="--dot:${colorOf(b.id)}"
+            ${b.note || b.effect ? `title="${esc(b.note || b.effect)}"` : ''}>
+      <span class="dot"></span><span class="n">${esc(b.name)}</span><span class="c">${evolutionCount(b.id)}</span>
+    </button>`).join('');
+}
+
+function formulaHTML(recipe, must) {
+  return recipe.inputs
+    .map(i => `<span class="${i === must ? 'hit' : 'dim'}">${esc(nameOf(i))}</span>`)
+    .join('<span class="op">+</span>');
+}
+
+function cardHTML(evo) {
+  const t = tier(evo.id);
+  const p = plan(evo.id, selected);
+  const all = recipesFor.get(evo.id) || [];
+  const alts = all.filter(r => r !== p.recipe);
+  const isOpen = open.has(evo.id);
+  const unconfirmed = p.recipe && p.recipe.unconfirmed;
+
+  const tally = Object.entries(p.counts)
+    .sort((a, b) => b[1] - a[1] || nameOf(a[0]).localeCompare(nameOf(b[0])))
+    .map(([id, n]) => `
+      <span class="item ${id === selected ? 'own' : ''}" style="--dot:${colorOf(id)}">
+        <span class="dot"></span>${esc(nameOf(id))}<span class="qty">×${n}</span>
+      </span>`).join('');
+
+  const steps = p.steps.map(r => `
+    <li><span>${r.inputs.map(i => esc(nameOf(i))).join('<span class="op">+</span>')}
+      <span class="op">=</span><b>${esc(nameOf(r.result))}</b></span></li>`).join('');
+
+  return `
+  <article class="card">
+    <header>
+      <span class="dot lg" style="--dot:${colorOf(evo.id)}"></span>
+      <h4>${esc(evo.name)}</h4>
+      ${unconfirmed ? '<span class="flag">unconfirmed</span>' : ''}
+    </header>
+    ${evo.effect
+      ? `<p class="effect">${esc(evo.effect)}</p>`
+      : `<p class="effect none">No effect text recorded yet.</p>`}
+    <div class="formula">${p.recipe ? formulaHTML(p.recipe, selected) : ''}<span class="op">=</span><span class="hit">${esc(evo.name)}</span></div>
+    ${alts.length ? `<p class="alts">Also: ${alts.map(r =>
+        `<code>${r.inputs.map(nameOf).map(esc).join(' + ')}</code>${r.unconfirmed ? ' (unconfirmed)' : ''}`
+      ).join(', ')}</p>` : ''}
+    ${t > 1 ? `
+      <div class="metarow">
+        <span class="meta">${p.steps.length} fusions · ${p.total} base balls</span>
+        <button class="disclose" type="button" data-open="${evo.id}" aria-expanded="${isOpen}">
+          <span class="caret">›</span>${isOpen ? 'Hide' : 'Show'} full build
+        </button>
+      </div>
+      ${isOpen ? `
+      <div class="detail">
+        <div>
+          <div class="eyebrow">Build order</div>
+          <ol class="steps">${steps}</ol>
+        </div>
+        <div>
+          <div class="eyebrow">Base balls needed — ${p.total} in total</div>
+          <div class="tally">${tally}</div>
+        </div>
+      </div>` : ''}` : ''}
+  </article>`;
+}
+
+function render() {
+  renderPicker();
+
+  let list = EVOS;
+  if (selected) list = list.filter(e => roots(e.id).has(selected));
+  if (query) {
+    const q = query.toLowerCase();
+    list = list.filter(e =>
+      e.name.toLowerCase().includes(q) ||
+      (recipesFor.get(e.id) || []).some(r => r.inputs.some(i => nameOf(i).toLowerCase().includes(q))));
+  }
+
+  const heading = selected
+    ? `<h2><span class="dot lg" style="--dot:${colorOf(selected)}"></span>${esc(nameOf(selected))}</h2>
+       <p>${list.length} evolution${list.length === 1 ? '' : 's'} can be reached with a ${esc(nameOf(selected))} ball in the mix.
+       Its name is highlighted in each recipe.</p>`
+    : `<h2>Every evolution</h2>
+       <p>${list.length} recipe${list.length === 1 ? '' : 's'} across all tiers. Pick a base ball to narrow it down.</p>`;
+
+  if (!list.length) {
+    els.results.innerHTML = `<div class="result-head">${heading}</div>
+      <div class="empty">Nothing matches that filter.</div>`;
+    return;
+  }
+
+  const depth = Math.max(...list.map(e => tier(e.id)));
+  const cost = e => plan(e.id, selected).total;
+  const groups = Array.from({ length: depth }, (_, i) => i + 1)
+    .map(t => [t, list.filter(e => tier(e.id) === t)
+      .sort((a, b) => cost(a) - cost(b) || a.name.localeCompare(b.name))]);
+
+  els.results.innerHTML = `<div class="result-head">${heading}</div>` + groups
+    .filter(([, items]) => items.length)
+    .map(([t, items]) => `
+      <section class="tier">
+        <div class="tier-head">
+          <span class="tier-num">T${t}</span>
+          <h3>${TIER_COPY(t).name}</h3>
+          <span class="sub">${TIER_COPY(t).sub}</span>
+        </div>
+        <div class="cards">${items.map(cardHTML).join('')}</div>
+      </section>`).join('');
+}
+
+/* ------------------------------ events ------------------------------ */
+
+document.addEventListener('click', e => {
+  const pick = e.target.closest('[data-ball]');
+  if (pick) {
+    const id = pick.dataset.ball;
+    selected = selected === id ? null : id;
+    open.clear();
+    render();
+    return;
+  }
+  const disc = e.target.closest('[data-open]');
+  if (disc) {
+    const id = disc.dataset.open;
+    open.has(id) ? open.delete(id) : open.add(id);
+    render();
+  }
+});
+
+els.clear.addEventListener('click', () => { selected = null; query = ''; els.q.value = ''; open.clear(); render(); });
+els.q.addEventListener('input', () => { query = els.q.value.trim(); render(); });
+
+els.theme.addEventListener('click', () => {
+  const root = document.documentElement;
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+  const now = root.getAttribute('data-theme') || (dark ? 'dark' : 'light');
+  root.setAttribute('data-theme', now === 'dark' ? 'light' : 'dark');
+});
+
+render();
+</script>
+</body>
+</html>
